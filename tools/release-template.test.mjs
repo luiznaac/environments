@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -141,6 +141,15 @@ function runRelease(repo, args) {
 
 const ghArgs = (repo) => readFileSync(repo.argsFile, "utf8").split("\n").filter(Boolean);
 
+const targetArg = (repo) => {
+  const args = ghArgs(repo);
+  const at = args.indexOf("--target");
+  assert.ok(at >= 0, "the release pins a target commit");
+  return args[at + 1];
+};
+
+const assertNoRelease = (repo) => assert.equal(existsSync(repo.argsFile), false, "no release was created");
+
 test("release.sh: refuses a missing or non-semver version", posixOnly, () => {
   const repo = makeRepo();
 
@@ -160,18 +169,26 @@ test("release.sh: refuses a dirty tree", posixOnly, () => {
   const result = runRelease(repo, ["1.0.0"]);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /dirty/i);
+  assertNoRelease(repo);
 });
 
-test("release.sh: refuses a branch other than master", posixOnly, () => {
+test("release.sh: targets origin/master from a non-master branch, not local HEAD", posixOnly, () => {
   const repo = makeRepo();
+  const originMaster = git(repo.work, ["rev-parse", "refs/remotes/origin/master"]);
   git(repo.work, ["checkout", "-q", "-b", "feature"]);
+  writeFileSync(join(repo.work, "feature.txt"), "work\n");
+  git(repo.work, ["add", "-A"]);
+  git(repo.work, ["commit", "-q", "-m", "feature work"]);
+  const head = git(repo.work, ["rev-parse", "HEAD"]);
+  assert.notEqual(head, originMaster);
 
   const result = runRelease(repo, ["1.0.0"]);
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /master/);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(targetArg(repo), originMaster, "the tag points at origin/master");
+  assert.notEqual(targetArg(repo), head, "the tag does not point at local HEAD");
 });
 
-test("release.sh: refuses a checkout behind origin/master", posixOnly, () => {
+test("release.sh: targets a freshly fetched origin/master even when the checkout is behind", posixOnly, () => {
   const repo = makeRepo();
   const other = join(repo.root, "other");
   git(repo.root, ["clone", "-q", repo.origin, other]);
@@ -181,10 +198,12 @@ test("release.sh: refuses a checkout behind origin/master", posixOnly, () => {
   git(other, ["add", "-A"]);
   git(other, ["commit", "-q", "-m", "ahead"]);
   git(other, ["push", "-q", "origin", "master"]);
+  const aheadSha = git(other, ["rev-parse", "HEAD"]);
+  assert.notEqual(aheadSha, git(repo.work, ["rev-parse", "HEAD"]));
 
   const result = runRelease(repo, ["1.0.0"]);
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /behind origin\/master/i);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(targetArg(repo), aheadSha, "the fresh origin/master commit is the target");
 });
 
 test("release.sh: refuses an already-used tag", posixOnly, () => {
@@ -194,6 +213,7 @@ test("release.sh: refuses an already-used tag", posixOnly, () => {
   const result = runRelease(repo, ["1.0.0"]);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /already exists/i);
+  assertNoRelease(repo);
 });
 
 test("release.sh: refuses a version not greater than the last release", posixOnly, () => {
@@ -203,6 +223,7 @@ test("release.sh: refuses a version not greater than the last release", posixOnl
   const result = runRelease(repo, ["1.5.0"]);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /not greater than/i);
+  assertNoRelease(repo);
 });
 
 test("release.sh: compares versions numerically, not lexically", posixOnly, () => {
