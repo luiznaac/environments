@@ -1,5 +1,5 @@
 # Categories for the release notes GitHub generates from merged pull requests. An authored
-# CHANGELOG.md entry and notes file carry the curated prose; this only shapes the fallback.
+# notes file carries the curated prose; this only shapes the fallback.
 changelog:
   exclude:
     labels:
