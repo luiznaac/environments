@@ -2,6 +2,10 @@
 # Cut a release: validate the repository state, then create the `v<version>` tag and its GitHub
 # Release. A release is a deliberate, human-cut event — never a merge, and never automatic.
 #
+# The tag targets a freshly fetched `origin/master`, not local HEAD, so a release can be cut from
+# any checkout — including an agent's feature-branch worktree — while always snapshotting the
+# default branch.
+#
 # Usage: scripts/release.sh <version> [notes-file]
 #   <version>     the semver core to release, e.g. 1.2.3 (a leading `v` is accepted)
 #   [notes-file]  authored release prose; when absent, GitHub generates the notes
@@ -9,8 +13,6 @@
 # The script refuses, before touching the remote:
 #   - a missing or non-semver version
 #   - a dirty working tree
-#   - a branch other than master
-#   - a checkout behind origin/master
 #   - a tag that already exists
 #   - a version not greater than the last release
 set -euo pipefail
@@ -58,15 +60,8 @@ if [ -n "$(git status --porcelain)" ]; then
   die "working tree is dirty — commit or stash your changes before releasing"
 fi
 
-branch="$(git rev-parse --abbrev-ref HEAD)"
-[ "$branch" = "master" ] || die "releases are cut from master, not '$branch'"
-
 git fetch --quiet origin "refs/heads/master:refs/remotes/origin/master" ||
   die "cannot fetch origin/master — check the remote and your network"
-
-if [ "$(git rev-list --count HEAD..refs/remotes/origin/master)" -gt 0 ]; then
-  die "local master is behind origin/master — pull before releasing"
-fi
 
 if git rev-parse -q --verify "refs/tags/$tag" >/dev/null 2>&1; then
   die "tag $tag already exists — choose a new version"
@@ -84,7 +79,7 @@ if [ -n "$latest" ] && ! version_gt "$version" "${latest#v}"; then
   die "version $version is not greater than the last release $latest"
 fi
 
-target="$(git rev-parse HEAD)"
+target="$(git rev-parse refs/remotes/origin/master)"
 
 # Authored prose is the sanctioned release-notes path (a file under the session scratch dir,
 # never an inline body); with no authored file, GitHub generates the notes from merged PRs.
