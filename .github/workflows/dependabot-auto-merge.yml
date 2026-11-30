@@ -39,6 +39,9 @@ jobs:
   auto-merge:
     if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '["ubuntu-latest"]') }}
+    defaults:
+      run:
+        shell: bash
     permissions:
       contents: write
       pull-requests: write
