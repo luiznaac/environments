@@ -15,11 +15,7 @@ updates:
       - "dependencies"
     ignore:
       - dependency-name: "org.flywaydb:flyway-core"
-        versions:
-          - "*"
       - dependency-name: "org.flywaydb:flyway-mysql"
-        versions:
-          - "*"
     groups:
       non-major:
         applies-to: version-updates
@@ -114,7 +110,6 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 3
-      semver-major-days: 14
     labels:
       - "dependencies"
     groups:
@@ -139,7 +134,6 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 3
-      semver-major-days: 14
     labels:
       - "dependencies"
     groups:
@@ -167,7 +161,6 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 3
-      semver-major-days: 14
     labels:
       - "dependencies"
     groups:
