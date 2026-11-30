@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -1944,7 +1944,7 @@ dev = [
     { name = "pytest-httpserver", specifier = ">=1.1" },
     { name = "pytest-mock", specifier = ">=3.14" },
     { name = "ruff", specifier = ">=0.9" },
-    { name = "testcontainers", extras = ["mysql"], specifier = ">=4.9" },
+    { name = "testcontainers", extras = ["mysql"], specifier = ">=4.15.0" },
 ]
 
 [[package]]
