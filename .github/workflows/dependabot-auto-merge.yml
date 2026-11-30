@@ -68,7 +68,9 @@ jobs:
 
       - name: Install GitHub CLI (self-hosted)
         if: runner.environment == 'self-hosted'
-        run: |
+        # The write is a static path under $RUNNER_TEMP, not input; the tarball is
+        # checksum-pinned above, so the environment-file write is safe.
+        run: | # zizmor: ignore[github-env]
           bin="$RUNNER_TEMP/gh"
           mkdir -p "$bin"
           curl -fsSL -o "$RUNNER_TEMP/gh.tar.gz" \
