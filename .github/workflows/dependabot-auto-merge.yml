@@ -47,6 +47,8 @@ jobs:
       pull-requests: write
       checks: read
       statuses: read
+      # `gh pr view --json statusCheckRollup` reads checkSuite.workflowRun.
+      actions: read
     steps:
       # The base branch only: `pull_request_target` has a write token, so
       # checking out the PR head would run untrusted code with it. The decision
@@ -57,14 +59,12 @@ jobs:
           ref: ${{ github.event.pull_request.base.ref }}
           persist-credentials: false
 
-      # The self-hosted job image bakes Node 22 and carries no GitHub CLI; the
-      # hosted runner ships both. Assert the pin and install the pinned gh only
-      # on self-hosted, the way the family-propagate job does.
-      - name: Assert Node 22
-        run: |
-          node --version
-          node --version | grep -q '^v22\.' \
-            || { echo "Node 22 is required"; exit 1; }
+      # The self-hosted job image bakes Node and carries no GitHub CLI; the
+      # hosted runner ships both. The decision CLI uses Node builtins only, so
+      # any supported major works; install the pinned gh only on self-hosted,
+      # the way family-propagate does.
+      - name: Check Node
+        run: node --version
 
       - name: Install GitHub CLI (self-hosted)
         if: runner.environment == 'self-hosted'
