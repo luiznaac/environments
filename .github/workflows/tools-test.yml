@@ -19,4 +19,4 @@ jobs:
         with:
           node-version: 22
       - name: Run the tools test suite
-        run: node --test "tools/*.test.mjs"
+        run: node --test "tools/*.test.mjs" "tools/dependabot/*.test.mjs"

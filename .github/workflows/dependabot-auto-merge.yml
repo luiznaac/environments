@@ -1,0 +1,166 @@
+---
+# Dependabot auto-merge for the safe classes (iac#577). The canonical copy
+# lives in salgadinhos (`/.github/workflows/dependabot-auto-merge.yml`);
+# wherever else this file appears it is a hand-made copy, because
+# `family-propagate.json` rejects workflow destinations. Edit the salgadinhos
+# canonical and copy it again; never edit a copy in place. A cross-repo `uses`
+# cannot work here: salgadinhos is private and the callers are public, and
+# GitHub only lets a public repo call a reusable workflow in a public repo. It
+# runs under `pull_request_target` because a Dependabot-triggered
+# `pull_request` run gets a read-only token, checks out the BASE branch only
+# (never the PR head) and reads the pinned `dependabot/fetch-metadata` action,
+# then hands the metadata and the repository's check state to the vendored pure
+# decision in `tools/dependabot/decide-auto-merge.mjs`. It merges only on a
+# `merge` decision; every unknown, failed or unreadable input holds. A
+# repository with branch rules enables native auto-merge
+# (`gh pr merge --auto`). A private repo on the free plan has neither required
+# status checks nor native auto-merge, so the job falls back to the pull
+# request's own checks: it waits for them to settle and merges directly only a
+# green rollup, holding a pending, absent or failing one.
+name: dependabot-auto-merge
+
+on:
+  # zizmor: ignore[dangerous-triggers] the documented Dependabot pattern:
+  # base-branch checkout only, a pinned fetch-metadata action, no PR-head code,
+  # and the token scoped to the merge job.
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  auto-merge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      statuses: read
+    steps:
+      # The base branch only: `pull_request_target` has a write token, so
+      # checking out the PR head would run untrusted code with it. The decision
+      # module this job runs is base-branch code.
+      - name: Check out the base branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          persist-credentials: false
+
+      # dependabot/fetch-metadata v3.1.0, pinned by commit SHA.
+      - name: Read the Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98
+
+      # The rulesets API needs no administration permission, so the job token
+      # can read the required status-check count. A failed read leaves the
+      # corresponding output false, and the decision then holds rather than
+      # guess.
+      - name: Read the branch rules and the pull request check state
+        id: checks
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/$REPO/rules/branches/$BASE" > rules.json; then
+            printf 'rules_ok=true\n' >> "$GITHUB_OUTPUT"
+          else
+            printf 'rules_ok=false\n' >> "$GITHUB_OUTPUT"
+            printf '[]\n' > rules.json
+          fi
+          if gh pr view "$PR" --json statusCheckRollup > rollup.json; then
+            printf 'rollup_ok=true\n' >> "$GITHUB_OUTPUT"
+          else
+            printf 'rollup_ok=false\n' >> "$GITHUB_OUTPUT"
+          fi
+
+      # The family groups every security update as `security-updates` (#576), so
+      # the group name is the security signal; an ungrouped non-major PR cannot
+      # be classified and the policy holds it. The CLI classifies the group, so
+      # this step only assembles the inputs and the fetched files.
+      - name: Decide whether to auto-merge
+        id: decide
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
+          DEPENDENCY_TYPE: ${{ steps.metadata.outputs.dependency-type }}
+          DEPENDENCY_GROUP: ${{ steps.metadata.outputs.dependency-group }}
+          RULES_OK: ${{ steps.checks.outputs.rules_ok }}
+          ROLLUP_OK: ${{ steps.checks.outputs.rollup_ok }}
+        run: |
+          set -euo pipefail
+          # The auto-merge job's own check run sits on the pull request, so drop
+          # it before summarizing; otherwise the fallback wait loop sees itself
+          # as forever pending.
+          decide() {
+            node tools/dependabot/decide-auto-merge.mjs \
+              --update-type "$UPDATE_TYPE" \
+              --dependency-type "$DEPENDENCY_TYPE" \
+              --dependency-group "$DEPENDENCY_GROUP" \
+              --ignore-check auto-merge \
+              --ignore-check dependabot-auto-merge \
+              "$@"
+          }
+
+          # Branch rules exist: gate on the repository's required checks.
+          # Pending is safe here because `gh pr merge --auto` waits for them.
+          if [ "$RULES_OK" = "true" ]; then
+            printf 'mode=auto\n' >> "$GITHUB_OUTPUT"
+            rollup_args=(--checks-state error)
+            if [ "$ROLLUP_OK" = "true" ]; then
+              rollup_args=(--rollup-file rollup.json)
+            fi
+            decide --rules-file rules.json \
+              "${rollup_args[@]}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # No branch rules (a private repo on the free plan, or a repo with no
+          # ruleset): the rules API cannot report required checks and native
+          # auto-merge is unavailable, so gate on the checks the PR actually
+          # runs and merge directly once they are green. A policy hold (major,
+          # security, unknown metadata) is final without waiting.
+          printf 'mode=fallback\n' >> "$GITHUB_OUTPUT"
+          policy=$(decide --checks-state success --required-checks 1)
+          if printf '%s\n' "$policy" | grep -qx 'decision=merge'; then
+            deadline=$(( $(date +%s) + 1200 ))
+            while :; do
+              gh pr view "$PR" --json statusCheckRollup \
+                > fallback-rollup.json 2>/dev/null \
+                || printf '{"statusCheckRollup":[]}\n' > fallback-rollup.json
+              state=$(decide --state-only --rollup-file fallback-rollup.json)
+              case "$state" in
+                checks=success|checks=failure|checks=error) break ;;
+              esac
+              if [ "$(date +%s)" -ge "$deadline" ]; then break; fi
+              sleep 30
+            done
+            decide --fallback --rollup-file fallback-rollup.json \
+              >> "$GITHUB_OUTPUT"
+          else
+            printf '%s\n' "$policy" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Merge the pull request
+        if: steps.decide.outputs.decision == 'merge'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          MODE: ${{ steps.decide.outputs.mode }}
+        run: |
+          set -euo pipefail
+          if [ "$MODE" = "fallback" ]; then
+            # A private free repo has no native auto-merge; the decision already
+            # waited for green.
+            gh pr merge "$PR" --merge
+          else
+            gh pr merge "$PR" --auto --merge
+          fi
