@@ -6,7 +6,7 @@ dependencies {
     implementation(libs.exposed.dao)
     implementation(libs.exposed.jdbc)
     implementation(libs.exposed.datetime)
-    implementation("com.mysql:mysql-connector-j:9.4.0")
+    implementation("com.mysql:mysql-connector-j:26.10.0")
     implementation("org.flywaydb:flyway-core:10.21.0")
     implementation("org.flywaydb:flyway-mysql:10.21.0")
 
