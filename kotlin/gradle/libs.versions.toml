@@ -1,20 +1,20 @@
 [versions]
 
-kotlinx-coroutines-version="1.10.2"
+kotlinx-coroutines-version="1.11.0"
 springframework = "6.2.11"
 kotest = "5.9.1"
-jackson = "2.20.0"
-ktor = "3.3.1"
-exposed = "1.0.0-rc-1"
-opentelemetry = "1.67.0"
-opentelemetry-instrumentation = "2.33.1-alpha"
+jackson = "2.23.0"
+ktor = "3.6.2"
+exposed = "1.6.1"
+opentelemetry = "1.68.0"
+opentelemetry-instrumentation = "2.34.0-alpha"
 logstash-logback-encoder = "8.1"
 
 [libraries]
-kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect", version = "2.2.20" }
+kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect", version = "2.4.21" }
 kotlinx-coroutines-jdk8 = { module="org.jetbrains.kotlinx:kotlinx-coroutines-jdk8", version.ref="kotlinx-coroutines-version" }
 kotlinx-coroutines-core = { module="org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm", version.ref="kotlinx-coroutines-version" }
-kotlinx-datetime = { module="org.jetbrains.kotlinx:kotlinx-datetime", version="0.7.1" }
+kotlinx-datetime = { module="org.jetbrains.kotlinx:kotlinx-datetime", version="0.8.0" }
 
 ktor-netty = { module="io.ktor:ktor-server-netty", version.ref = "ktor"}
 ktor-core = { module="io.ktor:ktor-server-core", version.ref = "ktor"}
@@ -46,12 +46,12 @@ exposed-datetime = { module="org.jetbrains.exposed:exposed-kotlin-datetime", ver
 exposed-migration-core = { module="org.jetbrains.exposed:exposed-migration-core", version.ref = "exposed" }
 exposed-migration-jdbc = { module="org.jetbrains.exposed:exposed-migration-jdbc", version.ref = "exposed" }
 
-logback-classic = "ch.qos.logback:logback-classic:1.5.19"
+logback-classic = "ch.qos.logback:logback-classic:1.6.8"
 
 spring-boot = { module = "org.springframework.boot:spring-boot", version = "3.5.6" }
 spring-context = { module="org.springframework:spring-context", version.ref="springframework" }
 
-snakeyaml = "org.yaml:snakeyaml:2.5"
+snakeyaml = "org.yaml:snakeyaml:2.7"
 
 jackson-kotlin = { module="com.fasterxml.jackson.module:jackson-module-kotlin", version.ref="jackson" }
 jackson-jsr310 = { module="com.fasterxml.jackson.datatype:jackson-datatype-jsr310", version.ref="jackson" }
@@ -63,11 +63,11 @@ kotest-runner-junit5 = { module="io.kotest:kotest-runner-junit5", version.ref="k
 kotest-property-jvm = { module="io.kotest:kotest-property-jvm", version.ref="kotest" }
 
 kotlinx-coroutines-test = { module="org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref="kotlinx-coroutines-version" }
-mockk = "io.mockk:mockk:1.14.6"
+mockk = "io.mockk:mockk:1.14.12"
 spring-test = { module="org.springframework:spring-test", version.ref="springframework" }
 spring-boot-starter-test = { module="org.springframework.boot:spring-boot-starter-test", version = "3.5.6" }
 testcontainers = { module="org.testcontainers:testcontainers", version = "1.21.3" }
-testcontainers-mysql = { module="org.testcontainers:mysql", version = "1.21.3" }
+testcontainers-mysql = { module="org.testcontainers:mysql", version = "1.21.4" }
 wiremock = "io.kotest.extensions:kotest-extensions-wiremock:3.1.0"
 
 [bundles]
