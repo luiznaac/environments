@@ -4,6 +4,14 @@ The React-idiom rules this scaffold's tooling — Biome (`biome.json`, `linter.r
 
 The boundary this doc starts after: Biome's recommended rules already fail a Hook's dependency array (`useExhaustiveDependencies`), a Hook called outside a component (`useHookAtTopLevel`), an array-index key (`noArrayIndexKey`), `any` (`noExplicitAny`), a non-null assertion (`noNonNullAssertion`), an unused variable (`noUnusedVariables`), a `let` that could be `const` (`useConst`), `==` (`noDoubleEquals`), `debugger` (`noDebugger`) and a duplicated element id (`useUniqueElementIds`), and the formatter owns indent, quotes and line width. No rule about those belongs in this file. What is left is the set of *shapes* Biome has no rule for — where state lives, when an effect is the wrong tool, and how data flows.
 
+## Dates
+
+### Render user-facing dates day-first (`dd/MM/yyyy`); ISO is the wire form
+
+A user-facing date shows `dd/MM/yyyy`. The ISO `yyyy-mm-dd` form is the acceptable API/serialization and stored-state shape — keep the ISO day in props and data, and translate only at the edge. `MM/DD/YYYY` must never reach the UI, and neither must a native `<input type="date">` in a component or page: it formats by browser/OS locale, not the page `lang`, so it leaks the US order into a day-first app regardless of `<html lang="pt-BR">`. Render an editable date through the shared `DateField` primitive (typing accepts `dd/MM/yyyy` or ISO; the parent value stays ISO); the source-scanning guard in this lane's lib tests fails on a native date input outside that primitive.
+
+Source: family convention from [issue #148](https://github.com/luiznaac/environments/issues/148); reference implementation [PR #512](https://github.com/luiznaac/portfolio-2/pull/512).
+
 ## State
 
 ### Derive during render; never store derived state or sync it in an effect
