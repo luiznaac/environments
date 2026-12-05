@@ -69,7 +69,7 @@ subprojects {
 		compilerOptions {
 			jvmTarget.set(JVM_21)
 			allWarningsAsErrors.set(true)
-			freeCompilerArgs.add("-Xjvm-default=all")
+			freeCompilerArgs.add("-jvm-default=enable")
 		}
 	}
 
