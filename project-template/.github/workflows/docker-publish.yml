@@ -1,6 +1,7 @@
 name: Docker publish
 
-# A release is a deliberate `v*` tag on origin/master (cut by scripts/release.sh), never a merge.
+# A release is a deliberate `v*` tag on origin/master (cut by the create-release skill's bundled
+# release script), never a merge.
 # This workflow builds the project's one root image and:
 #   - on a `v*` tag: publishes immutable semver, major.minor and short-SHA tags, moving `latest`;
 #   - on a pull request: builds the same image with push disabled, to catch a broken Dockerfile;

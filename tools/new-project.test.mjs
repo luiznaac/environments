@@ -1064,8 +1064,7 @@ test("cli: a backend lane composes a root Dockerfile and the root release templa
 
   assert.ok(existsSync(join(root, "widget", ".github", "workflows", "docker-publish.yml")), "the publish workflow lands at the root");
   assert.ok(existsSync(join(root, "widget", ".github", "release.yml")), "the notes config lands at the root");
-  assert.ok(existsSync(join(root, "widget", "scripts", "release.sh")), "the release script lands at the root");
-  assert.match(readFileSync(join(root, "widget", "scripts", "release.sh"), "utf8"), /gh release create/);
+  assert.ok(!existsSync(join(root, "widget", "scripts", "release.sh")), "the release script is not seeded - the create-release skill owns it");
   const workflow = readFileSync(join(root, "widget", ".github", "workflows", "docker-publish.yml"), "utf8");
   assert.match(workflow, /images: luiznaac\/widget/, "the image override is applied at the root");
   assert.ok(!existsSync(join(root, "widget", "backend", ".github", "workflows", "docker-publish.yml")), "no lane-local publish workflow");
@@ -1440,7 +1439,7 @@ test("compose (real): python creates a backend-only root image with its uv runti
   assert.match(df, /^ENV HTTP_PORT=8080$/m, "the app is pinned to the image port");
   assert.match(df, /^CMD \["sh", "-c", "\.venv\/bin\/python -m widget\.application\.boot"\]$/m, "the boot target is renamed to the project");
   assert.ok(existsSync(join(root, "widget", ".github", "workflows", "docker-publish.yml")));
-  assert.ok(existsSync(join(root, "widget", "scripts", "release.sh")));
+  assert.ok(!existsSync(join(root, "widget", "scripts", "release.sh")), "the release script is not seeded - the create-release skill owns it");
   assert.ok(!existsSync(join(REPO_ROOT, "python", ".github", "workflows", "docker-publish.yml")), "the dead scaffold workflow is retired");
 });
 
