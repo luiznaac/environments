@@ -21,12 +21,14 @@ The literal boot and check commands live in [`README.md`](README.md).
 ```
 src/
   api/          client.ts (typed fetch wrapper), queries.ts (useQuery hooks), types.ts (DTO mirror)
-  components/   Layout.tsx, Panel.tsx — shared chrome
+  components/   Layout.tsx, Panel.tsx, DateField.tsx, icons.tsx — shared chrome and the date control
   pages/        route-level components (Dashboard.tsx is the worked example)
-  lib/          pure helpers, unit-tested in lib/**/*.test.ts — no React imports here
+  lib/          pure helpers (dates.ts, format.ts, nativeDateInput.ts), unit-tested in lib/**/*.test.ts — no React imports here
 ```
 
 New API call: typed function in `api/client.ts` → hook in `api/queries.ts` → consumed from a `pages/` component. Don't call `fetch` directly from a component.
+
+Editable dates render through `DateField` (always `dd/MM/yyyy`, value stays ISO); never a native `<input type="date">` in a component or page — it formats by browser/OS locale, and a lib guard test fails on one outside the primitive. The rule is in [`CODING_STANDARDS.md`](CODING_STANDARDS.md) → Dates.
 
 ## Commands
 
