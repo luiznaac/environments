@@ -1,6 +1,6 @@
 services:
   mysql:
-    image: mysql:9.4.0
+    image: mysql:26.10.0.1
     restart: always
     environment:
       - MYSQL_ALLOW_EMPTY_PASSWORD=yes
