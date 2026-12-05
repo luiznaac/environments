@@ -11,7 +11,7 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.testcontainers.containers.MySQLContainer
+import org.testcontainers.mysql.MySQLContainer
 import java.net.ServerSocket
 
 // One MySQL container and one app port per test JVM, so two concurrent suite runs never contend for
@@ -68,7 +68,7 @@ object MySqlContainerExtension : Extension, BeforeProjectListener, AfterProjectL
     }
 }
 
-internal class MySqlTestContainer : MySQLContainer<MySqlTestContainer>("mysql:9.4.0") {
+internal class MySqlTestContainer : MySQLContainer("mysql:9.4.0") {
     init {
         withDatabaseName("template")
         withUsername("root")
