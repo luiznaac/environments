@@ -1,7 +1,7 @@
 [versions]
 
 kotlinx-coroutines-version="1.11.0"
-springframework = "6.2.11"
+springframework = "7.1.0"
 kotest = "5.9.1"
 jackson = "2.23.0"
 ktor = "3.6.2"
