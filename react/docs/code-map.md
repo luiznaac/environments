@@ -18,13 +18,13 @@ Module → key files → seam index, plus the app entry points; seeded from the 
 
 ### `src/components/` — shared chrome
 **Purpose**: presentational components that take props/children and fetch nothing.
-**Files**: `src/components/Layout.tsx`; `src/components/Panel.tsx`
-**Seam(s)**: `Layout` is the shell (`<header>` plus `<Outlet />`) every nested route renders inside; `Panel` is the reference titled container. Adding data fetching or state here is the wrong seam — it belongs in a page or a hook.
+**Files**: `src/components/Layout.tsx`; `src/components/Panel.tsx`; `src/components/DateField.tsx`; `src/components/icons.tsx`
+**Seam(s)**: `Layout` is the shell (`<header>` plus `<Outlet />`) every nested route renders inside; `Panel` is the reference titled container. Adding data fetching or state here is the wrong seam — it belongs in a page or a hook. `DateField` is the locale-independent date control (shows `dd/MM/yyyy`, value stays ISO); it is the only module allowed to wrap a native `<input type="date">` (its hidden picker), enforced by the lib guard test.
 
 ### `src/lib/` — pure helpers
 **Purpose**: framework-free logic — formatting, dates, calculations — the only Vitest-covered surface.
-**Files**: `src/lib/format.ts`; `src/lib/format.test.ts`
-**Seam(s)**: no React imports; a helper is a plain exported function and its sibling `*.test.ts` pins it. `vitest.config.ts` restricts `include` to `src/lib/**/*.test.ts`, so a page or component needs the `include` glob (and a jsdom/render-test setup) widened before its test would run.
+**Files**: `src/lib/format.ts`; `src/lib/dates.ts`; `src/lib/nativeDateInput.ts`; their `*.test.ts` siblings; `src/lib/nativeDateInputGuard.test.ts`
+**Seam(s)**: no React imports; a helper is a plain exported function and its sibling `*.test.ts` pins it. `dates.ts` parses day-first/ISO input into the canonical ISO day and reports whether a value is ISO; `format.ts` renders an ISO day back to `dd/MM/yyyy`; `nativeDateInput.ts` is the pure scanner the guard test runs over `components/` and `pages/`. `vitest.config.ts` restricts `include` to `src/lib/**/*.test.ts`, so a page or component needs the `include` glob (and a jsdom/render-test setup) widened before its test would run.
 
 ### Repo root — build, theme, proxy, CI
 **Purpose**: the Vite/Biome/TypeScript toolchain, the theme tokens and the dev-server wiring.

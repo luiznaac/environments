@@ -491,7 +491,8 @@ export const portsJsonText = (ports) =>
 // ---------------------------------------------------------------------------
 
 // The stack-agnostic root template copied into every project root: the tag-driven publish
-// workflow, the release script and the notes config, plus the deploy files a paired image needs.
+// workflow and the notes config, plus the deploy files a paired image needs. The release script
+// is not seeded — the create-release skill ships the one canonical copy.
 export const PROJECT_TEMPLATE = "project-template";
 
 // The stage a fragment declares (`FROM <image> AS <stage>`). The first FROM is the build stage;
@@ -657,7 +658,6 @@ function copyReleaseTemplate({ templateDir, projectRoot, image }) {
   const files = [
     [".github/workflows/docker-publish.yml", { transform: (text) => text.split("luiznaac/template").join(image) }],
     [".github/release.yml", {}],
-    ["scripts/release.sh", { mode: 0o755 }],
   ];
   for (const [rel, options] of files) copyTemplateFile(templateDir, projectRoot, rel, options);
 }
