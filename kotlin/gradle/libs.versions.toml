@@ -65,7 +65,7 @@ kotest-property-jvm = { module="io.kotest:kotest-property-jvm", version.ref="kot
 kotlinx-coroutines-test = { module="org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref="kotlinx-coroutines-version" }
 mockk = "io.mockk:mockk:1.14.12"
 spring-test = { module="org.springframework:spring-test", version.ref="springframework" }
-spring-boot-starter-test = { module="org.springframework.boot:spring-boot-starter-test", version = "3.5.6" }
+spring-boot-starter-test = { module="org.springframework.boot:spring-boot-starter-test", version = "4.2.0" }
 testcontainers = { module="org.testcontainers:testcontainers", version = "2.0.5" }
 testcontainers-mysql = { module="org.testcontainers:testcontainers-mysql", version = "2.0.5" }
 wiremock = "io.kotest.extensions:kotest-extensions-wiremock:3.1.0"
