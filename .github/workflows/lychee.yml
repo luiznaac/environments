@@ -9,7 +9,7 @@ jobs:
   lychee:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The docs deliberately link into the sibling repos (../chameidor,
       # ../portfolio-2) that this template spawned. Only environments is
