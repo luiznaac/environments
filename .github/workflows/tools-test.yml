@@ -18,5 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check tracked files are stored in normalized form
+        run: node tools/check-line-endings.mjs
       - name: Run the tools test suite
         run: node --test "tools/*.test.mjs" "tools/dependabot/*.test.mjs"
