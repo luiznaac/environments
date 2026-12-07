@@ -11,7 +11,7 @@ opentelemetry-instrumentation = "2.34.0-alpha"
 logstash-logback-encoder = "8.1"
 
 [libraries]
-kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect", version = "2.4.21" }
+kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect", version = "2.5.0" }
 kotlinx-coroutines-jdk8 = { module="org.jetbrains.kotlinx:kotlinx-coroutines-jdk8", version.ref="kotlinx-coroutines-version" }
 kotlinx-coroutines-core = { module="org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm", version.ref="kotlinx-coroutines-version" }
 kotlinx-datetime = { module="org.jetbrains.kotlinx:kotlinx-datetime", version="0.8.0" }
@@ -63,7 +63,7 @@ kotest-runner-junit5 = { module="io.kotest:kotest-runner-junit5", version.ref="k
 kotest-property-jvm = { module="io.kotest:kotest-property-jvm", version.ref="kotest" }
 
 kotlinx-coroutines-test = { module="org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref="kotlinx-coroutines-version" }
-mockk = "io.mockk:mockk:1.14.12"
+mockk = "io.mockk:mockk:1.14.13"
 spring-test = { module="org.springframework:spring-test", version.ref="springframework" }
 spring-boot-starter-test = { module="org.springframework.boot:spring-boot-starter-test", version = "4.2.0" }
 testcontainers = { module="org.testcontainers:testcontainers", version = "2.0.5" }
