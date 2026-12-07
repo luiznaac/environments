@@ -48,7 +48,7 @@ exposed-migration-jdbc = { module="org.jetbrains.exposed:exposed-migration-jdbc"
 
 logback-classic = "ch.qos.logback:logback-classic:1.6.8"
 
-spring-boot = { module = "org.springframework.boot:spring-boot", version = "3.5.6" }
+spring-boot = { module = "org.springframework.boot:spring-boot", version = "4.2.0" }
 spring-context = { module="org.springframework:spring-context", version.ref="springframework" }
 
 snakeyaml = "org.yaml:snakeyaml:2.7"
