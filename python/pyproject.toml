@@ -5,7 +5,7 @@ description = "Backend service scaffold — the Ktor-family hexagonal architectu
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.165.0",
-    "uvicorn[standard]>=0.54.0",
+    "uvicorn[standard]>=0.55.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",
     "sqlalchemy[asyncio]>=2.1.9",
