@@ -1,12 +1,12 @@
 [versions]
 
 kotlinx-coroutines-version="1.11.0"
-springframework = "7.1.0"
+springframework = "7.1.1"
 kotest = "5.9.1"
-jackson = "2.23.0"
-ktor = "3.6.2"
-exposed = "1.6.1"
-opentelemetry = "1.68.0"
+jackson = "2.23.1"
+ktor = "3.6.3"
+exposed = "1.6.2"
+opentelemetry = "1.69.1"
 opentelemetry-instrumentation = "2.34.0-alpha"
 logstash-logback-encoder = "8.1"
 
@@ -46,7 +46,7 @@ exposed-datetime = { module="org.jetbrains.exposed:exposed-kotlin-datetime", ver
 exposed-migration-core = { module="org.jetbrains.exposed:exposed-migration-core", version.ref = "exposed" }
 exposed-migration-jdbc = { module="org.jetbrains.exposed:exposed-migration-jdbc", version.ref = "exposed" }
 
-logback-classic = "ch.qos.logback:logback-classic:1.6.8"
+logback-classic = "ch.qos.logback:logback-classic:1.6.10"
 
 spring-boot = { module = "org.springframework.boot:spring-boot", version = "3.5.6" }
 spring-context = { module="org.springframework:spring-context", version.ref="springframework" }
@@ -65,7 +65,7 @@ kotest-property-jvm = { module="io.kotest:kotest-property-jvm", version.ref="kot
 kotlinx-coroutines-test = { module="org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref="kotlinx-coroutines-version" }
 mockk = "io.mockk:mockk:1.14.13"
 spring-test = { module="org.springframework:spring-test", version.ref="springframework" }
-spring-boot-starter-test = { module="org.springframework.boot:spring-boot-starter-test", version = "4.2.0" }
+spring-boot-starter-test = { module="org.springframework.boot:spring-boot-starter-test", version = "4.2.1" }
 testcontainers = { module="org.testcontainers:testcontainers", version = "2.0.5" }
 testcontainers-mysql = { module="org.testcontainers:testcontainers-mysql", version = "2.0.5" }
 wiremock = "io.kotest.extensions:kotest-extensions-wiremock:3.1.0"
