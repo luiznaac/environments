@@ -12,11 +12,11 @@ import {
   cpSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
-import { ConfigError, laneSidePath, loadManifest, parseYamlLite } from "./template-check.mjs";
+import { ConfigError, laneSidePath, loadManifest, parseYamlLite, resolveRoots } from "./template-check.mjs";
 import {
   allocateBlock,
   applyValueOverrides,
@@ -911,7 +911,7 @@ test("cli: installs the master guard through salgadinhos' installer after the co
 test("cli: vendors the worktree sweep before the first commit with no uncommitted copy", () => {
   const vendor = [
     'import { mkdirSync, writeFileSync } from "node:fs";',
-    'import { dirname, join } from "node:path";',
+    'import { dirname, join, resolve } from "node:path";',
     "const args = process.argv.slice(2);",
     'const at = args.indexOf("--vendor-sweep");',
     "if (at !== -1) {",
@@ -1483,6 +1483,165 @@ test("compose (real): a --lane override normalizes the fragment's COPY paths, ne
   assert.match(df, /^COPY api\/ \.\/$/m, "the COPY operand follows the lane");
   assert.doesNotMatch(df, /^COPY backend\/ /m, "the default lane prefix is gone from COPY lines");
   assert.match(df, /^FROM eclipse-temurin:21-jdk AS backend$/m, "the stage name is untouched");
+});
+
+// ---------------------------------------------------------------------------
+// Lane-dir root workflows, pre-commit composition, root docs and worktree resolution
+// ---------------------------------------------------------------------------
+
+function monorepoCodeRoot() {
+  const root = mkdtempSync(join(tmpdir(), "new-project-monorepo-"));
+  const write = (rel, content) => {
+    const path = join(root, rel);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+  };
+  const backendCi = `name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: uv run poe check
+`;
+  const frontendCi = `name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  react:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+`;
+  const guard = `repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: no-commit-to-branch
+        args: [--branch, master, --branch, main]
+`;
+  write(
+    "environments/miniback/.salgadinhos/manifest.yml",
+    "entries: {}\ninstantiate:\n  name: template\n  lane: backend\n",
+  );
+  write("environments/miniback/.github/workflows/ci.yml", backendCi);
+  write(
+    "environments/miniback/.pre-commit-config.yaml",
+    `${guard}
+  - repo: local
+    hooks:
+      - id: test
+        name: test (pytest)
+        entry: sh -c 'uv run poe test'
+        language: system
+        files: '\\.py$'
+        pass_filenames: false
+`,
+  );
+  write("environments/miniback/AGENTS.md", "# AGENTS.md\n");
+  write("environments/miniback/docs/code-map.md", "# backend map\n");
+  write(
+    "environments/minifront/.salgadinhos/manifest.yml",
+    "entries: {}\ninstantiate:\n  name: template\n  lane: frontend\n",
+  );
+  write("environments/minifront/.github/workflows/ci.yml", frontendCi);
+  write(
+    "environments/minifront/.pre-commit-config.yaml",
+    `${guard}
+  - repo: local
+    hooks:
+      - id: test
+        name: test (vitest)
+        entry: sh -c 'npm test'
+        language: system
+        files: '\\.(ts|tsx)$'
+        pass_filenames: false
+`,
+  );
+  write("environments/minifront/AGENTS.md", "# AGENTS.md\n");
+  write("environments/minifront/docs/code-map.md", "# frontend map\n");
+  write(
+    "salgadinhos/skills/new-project/lib/root-docs.mjs",
+    `import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const args = process.argv.slice(2);
+const root = args[args.indexOf("--root") + 1];
+const lanes = [];
+for (let i = 0; i < args.length; i++) if (args[i] === "--lane") lanes.push(args[++i]);
+mkdirSync(join(root, "docs"), { recursive: true });
+writeFileSync(join(root, "docs", "code-map.md"), "| Lane | Map |\\n| --- | --- |\\n" + lanes.map((l) => "| " + l + " | " + l + "/docs/code-map.md |").join("\\n") + "\\n");
+writeFileSync(join(root, "AGENTS.md"), "## Code map\\n\\n" + lanes.map((l) => "- [" + l + "](" + l + "/docs/code-map.md)").join("\\n") + "\\n");
+`,
+  );
+  initGit(join(root, "environments"));
+  return root;
+}
+
+test("cli: a lane-dir monorepo seeds root CI, pre-commit and root code-map commits", () => {
+  const root = monorepoCodeRoot();
+  const args = (stack, extra = []) => [
+    "--code-root", root, "--stack", stack, "--name", "widget",
+    "--skip-check", "--skip-guard", "--skip-vendor", ...extra,
+  ];
+  assert.equal(runCli(root, args("miniback")).status, 0);
+  const second = runCli(root, args("minifront", ["--force"]));
+  assert.equal(second.status, 0, second.stderr);
+  const project = join(root, "widget");
+
+  const ci = readFileSync(join(project, ".github/workflows/ci.yml"), "utf8");
+  assert.match(ci, /^  backend:$/m);
+  assert.match(ci, /^  frontend:$/m);
+  assert.match(ci, /^        working-directory: backend$/m);
+  assert.match(ci, /^        working-directory: frontend$/m);
+  assert.match(ci, /cache-dependency-path: frontend\/package-lock\.json/);
+  assert.match(ci, /actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/);
+  assert.ok(!existsSync(join(project, "backend/.github/workflows/ci.yml")));
+  assert.ok(!existsSync(join(project, "frontend/.github/workflows/ci.yml")));
+
+  const preCommit = readFileSync(join(project, ".pre-commit-config.yaml"), "utf8");
+  assert.equal(preCommit.split("id: no-commit-to-branch").length - 1, 1, "guard hook appears once");
+  assert.match(preCommit, /entry: sh -c 'cd backend && uv run poe test'/);
+  assert.match(preCommit, /entry: sh -c 'cd frontend && npm test'/);
+  assert.match(preCommit, /files: '\^backend\/\.\*\\\.py\$'/);
+  assert.match(preCommit, /files: '\^frontend\/\.\*\\\.\(ts\|tsx\)\$'/);
+  assert.match(preCommit, /id: frontend-test/);
+
+  const tracked = git(project, ["ls-tree", "-r", "--name-only", "HEAD"]).split("\n");
+  assert.ok(tracked.includes("AGENTS.md"));
+  assert.ok(tracked.includes("docs/code-map.md"));
+  assert.match(readFileSync(join(project, "AGENTS.md"), "utf8"), /backend/);
+  assert.match(readFileSync(join(project, "AGENTS.md"), "utf8"), /frontend/);
+  assert.equal(git(project, ["status", "--porcelain"]), "");
+});
+
+test("resolveRoots: a linked worktree resolves to the main checkout's family root", () => {
+  const root = mkdtempSync(join(tmpdir(), "new-project-worktree-"));
+  const main = join(root, "environments");
+  mkdirSync(join(main, "tools"), { recursive: true });
+  writeFileSync(join(main, "tools", "new-project.mjs"), "// stub\n");
+  initGit(main);
+  const tree = join(root, ".worktrees", "environments-feature");
+  mkdirSync(dirname(tree), { recursive: true });
+  git(main, ["worktree", "add", "-q", "-b", "feature", tree]);
+  const roots = resolveRoots(join(tree, "tools", "new-project.mjs"), {});
+  assert.equal(roots.codeRoot, resolve(root));
+  assert.equal(roots.environmentsPath, resolve(main));
 });
 
 // A plain `docker build .` of each composed shape. The fixture's stages are `FROM scratch`, so

@@ -35,7 +35,7 @@ class KtorConfig(
         server = embeddedServer(Netty, port = port) {
             requestTelemetry.install(this)
 
-            routes.onEach {
+            routes.forEach {
                 log.info("Initializing route: ${it::class.java.simpleName}")
                 routing(it.routes())
             }

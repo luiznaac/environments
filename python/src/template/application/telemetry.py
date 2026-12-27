@@ -5,6 +5,10 @@ instrumentation live here, in the composition root's layer. No tracer provider
 is ever constructed: this service ships logs and metrics only.
 """
 
+# The opentelemetry-instrumentation wheels differ on how much typing metadata they ship;
+# suppressing the error code keeps the check stable whether or not the constructors carry it.
+# mypy: disable-error-code="no-untyped-call"
+
 from __future__ import annotations
 
 import importlib.metadata
@@ -319,7 +323,7 @@ def build_telemetry(
 
     if log_exporter is None:
         if is_test:
-            log_exporter = InMemoryLogRecordExporter()  # type: ignore[no-untyped-call]
+            log_exporter = InMemoryLogRecordExporter()
         elif console:
             log_exporter = ConsoleLogRecordExporter()
         else:
