@@ -2,7 +2,7 @@
 
 kotlinx-coroutines-version="1.11.0"
 springframework = "7.1.1"
-kotest = "5.9.1"
+kotest = "6.2.7"
 jackson = "2.23.1"
 ktor = "3.6.3"
 exposed = "1.6.2"
