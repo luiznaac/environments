@@ -549,7 +549,14 @@ function singleRuntime(source) {
       throw new ConfigError(`scaffold '${source.source}' is a backend but its 'instantiate.runtime' declares no 'command'`);
     }
     emitPortEnv(lines, runtime);
-    lines.push(`CMD ${jsonArray(["sh", "-c", runtime.command])}`);
+    if (runtime.migrate) {
+      lines.push("COPY deploy/entrypoint.sh /usr/local/bin/entrypoint.sh");
+      lines.push(`ENV APP_CMD=${JSON.stringify(runtime.command)}`);
+      lines.push(`ENV MIGRATE_CMD=${JSON.stringify(runtime.migrate)}`);
+      lines.push('ENTRYPOINT ["sh", "/usr/local/bin/entrypoint.sh"]');
+    } else {
+      lines.push(`CMD ${jsonArray(["sh", "-c", runtime.command])}`);
+    }
   }
   return lines.join("\n");
 }
@@ -578,6 +585,8 @@ function pairedRuntime(backend, frontend) {
   lines.push("COPY deploy/entrypoint.sh /usr/local/bin/entrypoint.sh");
   emitPortEnv(lines, backendRuntime);
   lines.push(`ENV APP_CMD=${JSON.stringify(backendRuntime.command)}`);
+  if (backendRuntime.migrate) lines.push(`ENV MIGRATE_CMD=${JSON.stringify(backendRuntime.migrate)}`);
+  lines.push("ENV PAIR=1");
   lines.push(`EXPOSE ${frontendRuntime.port ?? "80"} ${backendRuntime.port ?? "8080"}`);
   lines.push('ENTRYPOINT ["sh", "/usr/local/bin/entrypoint.sh"]');
   return lines.join("\n");
@@ -600,6 +609,8 @@ export function composeRootDockerfile({ sources }) {
   const backend = backends[0];
   const frontend = frontends[0];
   const pair = Boolean(backend && frontend);
+  const backendRuntime = backend ? requireRuntime(backend) : null;
+  const entrypoint = Boolean(backend && (pair || backendRuntime.migrate));
 
   const parts = [
     "# syntax=docker/dockerfile:1",
@@ -614,7 +625,7 @@ export function composeRootDockerfile({ sources }) {
     parts.push(`# ===== ${source.stage} build stage (${source.source}) =====`, source.fragment.trimEnd(), "");
   }
   parts.push("# ===== runtime stage =====", pair ? pairedRuntime(backend, frontend) : singleRuntime(backend ?? frontend), "");
-  return { text: parts.join("\n"), pair, frontend: Boolean(frontend) };
+  return { text: parts.join("\n"), pair, frontend: Boolean(frontend), entrypoint };
 }
 
 // The lane sources a project's root image composes: the lanes already stamped under
@@ -664,15 +675,13 @@ function copyReleaseTemplate({ templateDir, projectRoot, image }) {
   for (const [rel, options] of files) copyTemplateFile(templateDir, projectRoot, rel, options);
 }
 
-// Copy the deploy files the composed image references: a paired image needs the nginx site and
-// the two-process entrypoint; a frontend-only image needs the SPA-fallback site.
-function copyRuntimeDeploy({ templateDir, projectRoot, pair, frontend }) {
-  if (pair) {
-    copyTemplateFile(templateDir, projectRoot, "deploy/nginx.conf");
-    copyTemplateFile(templateDir, projectRoot, "deploy/entrypoint.sh", { mode: 0o755 });
-  } else if (frontend) {
-    copyTemplateFile(templateDir, projectRoot, "deploy/spa.conf");
-  }
+// Copy the deploy files the composed image references: a paired image needs the nginx site, any
+// image whose backend declares a migration step (or runs paired) needs the entrypoint, and a
+// frontend-only image needs the SPA-fallback site.
+function copyRuntimeDeploy({ templateDir, projectRoot, pair, frontend, entrypoint }) {
+  if (pair) copyTemplateFile(templateDir, projectRoot, "deploy/nginx.conf");
+  if (entrypoint) copyTemplateFile(templateDir, projectRoot, "deploy/entrypoint.sh", { mode: 0o755 });
+  if (!pair && frontend) copyTemplateFile(templateDir, projectRoot, "deploy/spa.conf");
 }
 
 // ---------------------------------------------------------------------------
@@ -1196,7 +1205,13 @@ export function createProject({
   if (sources.length > 0) {
     const composed = composeRootDockerfile({ sources });
     writeFileSync(join(projectRoot, "Dockerfile"), applyPlaceholders(composed.text, token, name), "utf8");
-    copyRuntimeDeploy({ templateDir, projectRoot, pair: composed.pair, frontend: composed.frontend });
+    copyRuntimeDeploy({
+      templateDir,
+      projectRoot,
+      pair: composed.pair,
+      frontend: composed.frontend,
+      entrypoint: composed.entrypoint,
+    });
   }
   const image = imageReference({ name, override: overrides.image });
   copyReleaseTemplate({ templateDir, projectRoot, image });

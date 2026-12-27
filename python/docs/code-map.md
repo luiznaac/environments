@@ -25,7 +25,7 @@ The layers are one package, `src/template/`, with one sub-package each; `import-
 **Seam(s)**:
 - **Adapter seam** — `MySqlConnectionHealthCheck` is the worked example of a class satisfying `IHealthChecker`; a repository implements its `usecase` port the same way.
 - **Transaction seam** — `SqlAlchemyTransactionTemplate` implements `ITransactionTemplate`; repositories call `current_session()` to get the session bound to the running transaction, and nested `execute(...)` calls join it.
-- **Entity seam** — `configuration/base.py`'s `Base` is the declarative base; the first table-backed feature adds an entity there and its `CREATE TABLE` to `mysql/init.sql`.
+- **Entity seam** — `configuration/base.py`'s `Base` is the declarative base; the first table-backed feature adds an entity under `persistence/`, imports it in `migrations/env.py`, and generates an Alembic revision under `migrations/versions/`.
 
 ### `gateway/` — outbound HTTP
 **Purpose**: adapters for external systems, over one shared `httpx.AsyncClient`.
@@ -52,6 +52,14 @@ The layers are one package, `src/template/`, with one sub-package each; `import-
 - **Config seam** — `Settings` (pydantic-settings) reads `APP_ENV`, `HTTP_PORT`, `MYSQL__*`, `GATEWAYS__APP__HOST` and the three `telemetry.*` keys from the standard `OTEL_*` / `TELEMETRY_CONSOLE` names; nested env vars use `__` as the delimiter. `Settings.app_host` derives the self-health base URL from `HTTP_PORT` unless `GATEWAYS__APP__HOST` is set explicitly.
 - **Entry seam** — `boot.py` exposes `app` (the uvicorn import target) and `main()`, which serves on `HTTP_PORT` with reload only in `dev` and `--no-access-log`; tests build their own `Container` with fakes and a `FixedClock`.
 
+### `migrations/` — Alembic schema history
+**Purpose**: versioned database schema, owned by the app and applied before it serves.
+**Files**: `alembic.ini`; `migrations/{env.py,script.py.mako}`; `migrations/versions/0001_baseline.py`
+**Seam(s)**:
+- **Config seam** — `migrations/env.py` builds the connection URL from `template.application.settings.Settings` (`MYSQL__*`), never a hardcoded URL; it reads `Base.metadata` as target metadata, so a new entity module is imported there for `alembic revision --autogenerate`.
+- **Revision seam** — `0001_baseline.py` is empty because the scaffold ships no tables; the first table-backed feature generates the next revision from `Base.metadata`. `poe migrate` applies `alembic upgrade head`; `poe migrate:generate` and `poe revision` are the revision helpers.
+- **Boot seam** — the manifest's `instantiate.runtime.migrate` (`.venv/bin/alembic upgrade head`) is injected into the composed project's root `deploy/entrypoint.sh` as `MIGRATE_CMD` and runs before `APP_CMD` under `set -e`; the app never migrates itself on startup.
+
 ### `tests/` — the two test lanes
 **Purpose**: unit specs (no Docker) and integration specs that boot the real app against a real MySQL.
 **Files**: `tests/conftest.py`; `tests/unit/{test_app_health_gateway,test_app_host,test_boot,test_telemetry,test_logging_bridge,test_health_telemetry,test_telemetry_http}.py`; `tests/integration/conftest.py`; `tests/integration/{test_health,test_telemetry_db}.py`
@@ -59,12 +67,13 @@ The layers are one package, `src/template/`, with one sub-package each; `import-
 
 ### Repo root — packaging, deploy, CI
 **Purpose**: the toolchain, configuration and container story around the package.
-**Files**: `pyproject.toml`; `Dockerfile`, `docker-compose.yml`, `.env.example`; `mysql/init.sql`; `.pre-commit-config.yaml`; `.github/workflows/ci.yml` (the publish workflow and root image live at the project root, composed by creation, not in the lane)
-**Seam(s)**: `pyproject.toml` carries every tool's config and the `poe` task graph — `poe check` (lint, format-check, typecheck, contracts, unit tests) is the verification ladder's fast rung, and its `import-linter` contracts are the layer gate. `docker-compose.yml` provides the MySQL dependency; `mysql/init.sql` is the schema bootstrap mounted by it. `Dockerfile` is the creation-only backend build-stage fragment (uv resolves the venv) that a project's root image composes and creation keeps out of the lane. `.pre-commit-config.yaml` runs the branch guard plus the unit lane.
+**Files**: `pyproject.toml`; `alembic.ini`, `migrations/`; `Dockerfile`, `docker-compose.yml`, `.env.example`; `.pre-commit-config.yaml`; `.github/workflows/ci.yml` (the publish workflow and root image live at the project root, composed by creation, not in the lane)
+**Seam(s)**: `pyproject.toml` carries every tool's config and the `poe` task graph — `poe check` (lint, format-check, typecheck, contracts, unit tests) is the verification ladder's fast rung, its `import-linter` contracts are the layer gate, and `poe migrate` / `poe migrate:generate` / `poe revision` own schema changes. `docker-compose.yml` provides only the MySQL dependency; the schema comes from `poe migrate`, not a mounted init script. `Dockerfile` is the creation-only backend build-stage fragment (uv resolves the venv) that a project's root image composes and creation keeps out of the lane; the manifest's runtime copies `alembic.ini` and `migrations/` into that image and declares the boot migrate command. `.pre-commit-config.yaml` runs the branch guard plus the unit lane.
 
 ## Entry points
 
 - `src/template/application/boot.py` — the process: `app` is what uvicorn imports, `main()` runs uvicorn on `HTTP_PORT`; both build the `Container`.
 - `src/template/httpapi/configuration/server.py` — `build_app` mounts the controllers and installs the exception handlers.
 - `tests/integration/conftest.py` — the integration lane's entry: Testcontainers MySQL plus the real app over ASGI.
-- `Dockerfile` + `docker-compose.yml` — the container story: the `Dockerfile` is the creation-only backend build-stage fragment (the resolved venv) that a project's root image composes, and `docker-compose.yml` provides the MySQL sidecar for local runs.
+- `Dockerfile` + `docker-compose.yml` — the container story: the `Dockerfile` is the creation-only backend build-stage fragment (the resolved venv) that a project's root image composes, and `docker-compose.yml` provides the MySQL sidecar for local runs. The composed project's `deploy/entrypoint.sh` applies the manifest's `MIGRATE_CMD` before `APP_CMD` at boot.
+- `migrations/env.py` — the migration entry: Alembic loads it with the lane's `Settings` and `Base.metadata`, and `alembic upgrade head` applies pending revisions.

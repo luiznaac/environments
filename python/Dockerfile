@@ -17,4 +17,4 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY backend/ ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev
-# -> /app/.venv and /app/src
+# -> /app/.venv, /app/src, /app/alembic.ini and /app/migrations
