@@ -41,7 +41,9 @@ suspend fun <T, R> Iterable<Deferred<T>>.onEachAsyncDeferred(transform: suspend 
     map {
         async {
             val itt = it.await()
-            transform(it.await())
+
+            @Suppress("UNUSED_VARIABLE")
+            val transformed = transform(it.await())
             itt
         }
     }
