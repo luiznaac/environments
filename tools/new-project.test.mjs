@@ -1333,7 +1333,7 @@ test("real scaffold: react creates a renamed lane with scoped dependency metadat
   assertCreatedDocs(lane, "widget");
   assert.equal(JSON.parse(readFileSync(join(lane, "package.json"), "utf8")).name, "widget-fe");
   assert.equal(JSON.parse(readFileSync(join(lane, "package-lock.json"), "utf8")).name, "widget-fe");
-  assert.match(readFileSync(join(lane, "package-lock.json"), "utf8"), /"@babel\/template"/);
+  assert.match(readFileSync(join(lane, "package-lock.json"), "utf8"), /"node_modules\/@vitejs\/plugin-react"/);
   assert.match(readFileSync(join(lane, "vite.config.ts"), "utf8"), /"\/widget\/"/);
   assert.ok(!existsSync(join(lane, "Dockerfile")), "the creation-only frontend fragment stays out of the lane");
   const ports = JSON.parse(readFileSync(join(root, "widget", ".salgadinhos", "ports.json"), "utf8"));
