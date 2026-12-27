@@ -6,7 +6,8 @@ kotest = "5.9.1"
 jackson = "2.23.1"
 ktor = "3.6.3"
 exposed = "1.6.2"
-opentelemetry = "1.69.1"
+# instrumentation 2.34.0-alpha is built against api-incubator 1.68.0-alpha; keep these in step.
+opentelemetry = "1.68.0"
 opentelemetry-instrumentation = "2.34.0-alpha"
 logstash-logback-encoder = "8.1"
 
