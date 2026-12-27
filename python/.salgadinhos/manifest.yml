@@ -20,6 +20,12 @@ entries:
   # The telemetry standard every lane is reviewed against; the scaffold owns the text.
   docs/observability.md: owned
   CODING_STANDARDS.md: owned
+  # Alembic wiring: the scaffold owns the config, script template and empty baseline.
+  alembic.ini: owned
+  migrations/script.py.mako: owned
+  migrations/versions/0001_baseline.py: owned
+  # env.py is an integration point: a lane adds its entity imports for autogenerate.
+  migrations/env.py: judgment
   # Telemetry source: scaffold-owned; the `template` path token maps to the lane package.
   src/template/application/telemetry.py: owned
   src/template/usecase/commons/request_context.py: owned
@@ -84,8 +90,12 @@ instantiate:
     copy:
       - "/app/.venv /app/.venv"
       - "/app/src /app/src"
+      - "/app/alembic.ini /app/alembic.ini"
+      - "/app/migrations /app/migrations"
       - "/app/pyproject.toml /app/pyproject.toml"
     command: .venv/bin/python -m template.application.boot
+    # Applied before the app serves by deploy/entrypoint.sh; a failed migration aborts boot.
+    migrate: .venv/bin/alembic upgrade head
     port: "8080"
     # Pinned in the image so the app listens on 8080 regardless of the host-dev default a `--port`
     # override writes into settings.py; nginx and the health probe target this port.
@@ -100,8 +110,6 @@ instantiate:
           - MYSQL_DATABASE=template
         .env.example:
           - MYSQL__DATABASE=template
-        mysql/init.sql:
-          - USE template;
         src/template/application/settings.py:
           - 'database: str = "template"'
     port:

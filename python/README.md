@@ -9,6 +9,7 @@ Python 3.12 and Docker.
 ```bash
 uv sync
 docker compose up -d mysql
+uv run poe migrate
 uv run poe run
 ```
 

@@ -21,6 +21,7 @@ dependencies = [
     "opentelemetry-instrumentation-sqlalchemy>=0.66b2",
     "opentelemetry-instrumentation-system-metrics>=0.66b2",
     "opentelemetry-instrumentation-logging>=0.66b2",
+    "alembic>=1.14.0",
 ]
 
 [dependency-groups]
@@ -61,6 +62,9 @@ test = "pytest"
 # integration suite. CI runs `test` (full) because the runner has a daemon.
 check = ["lint", "format-check", "typecheck", "contracts", "test-unit"]
 run = "python -m template.application.boot"
+migrate = "alembic upgrade head"
+"migrate:generate" = "alembic revision --autogenerate"
+revision = "alembic revision"
 
 # ---------------------------------------------------------------------------
 # Lint / format — Ruff replaces Detekt + detekt-formatting.

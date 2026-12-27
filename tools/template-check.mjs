@@ -454,6 +454,9 @@ function parseInstantiateRuntime(raw, manifestPath) {
   if (!base) throw new ConfigError(`${manifestPath}: 'instantiate.runtime' needs 'base' (the runtime base image)`);
   const workdir = instantiateString(raw.workdir, manifestPath, "runtime.workdir");
   const command = instantiateString(raw.command, manifestPath, "runtime.command");
+  // Optional pre-serve command (e.g. database migrations) run by the root entrypoint before the
+  // app starts; a stack that declares none starts unchanged.
+  const migrate = instantiateString(raw.migrate, manifestPath, "runtime.migrate");
   const port = raw.port === undefined || raw.port === null || raw.port === "" ? null : String(raw.port);
   // The env var the app reads for its listen port. The composition pins it to `port` so the
   // container listens where nginx proxies, independent of the host-dev default a `--port` override
@@ -472,7 +475,7 @@ function parseInstantiateRuntime(raw, manifestPath) {
     }
     systemPackages = raw.system_packages;
   }
-  return { base, workdir, copy: [...raw.copy], command, port, portEnv, systemPackages };
+  return { base, workdir, copy: [...raw.copy], command, migrate, port, portEnv, systemPackages };
 }
 
 function parseInstantiate(raw, manifestPath) {

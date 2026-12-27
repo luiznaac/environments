@@ -49,21 +49,21 @@ Example: a database-backed `widgets` catalog exposed over HTTP.
 2. **Define the port** in `usecase/widgets/gateway.py` (`IWidgetRepository`, `async` methods).
 3. **Write the service** in `usecase/widgets/service.py` — constructor-injected, depends on the port. Split a pure calculator from the orchestrator if there's real logic.
 4. **Implement the port** in `persistence/widgets/` — a SQLAlchemy entity on `Base`, plus `class WidgetRepository:` whose methods run inside `transaction_template.execute(...)` and use `current_session()`.
-5. **Write the migration** — see "Database migrations" below — rather than adding to `mysql/init.sql` (that file no longer exists).
+5. **Write the migration** — see "Database migrations" below — rather than adding schema bootstrap to the dev database.
 6. **Expose it**: `httpapi/controller/widget_controller.py` with a `router()` method; DTOs in `schema.py`.
 7. **Wire it** in `application/container.py`: build the repository, pass it to `WidgetService`, append the controller to `self.controllers`.
 8. **Test** each layer: unit tests in `tests/unit/` (add shared builders to a `tests/fixtures.py` if more than one test needs them — don't hand-roll), integration test in `tests/integration/` if it crosses the DB/HTTP boundary.
 
 ## Database migrations
 
-The schema is versioned SQL under `alembic/versions/` — there is no more `mysql/init.sql`. Two tools, each doing one half of the job:
+The schema is versioned by Alembic under `migrations/`, with `alembic.ini` at the lane root. `migrations/env.py` reads the lane's `Settings` (`MYSQL__*` env vars, never a hardcoded URL) and exposes `Base.metadata` for autogenerate. The scaffold's baseline `migrations/versions/0001_baseline.py` is empty because the scaffold starts with no tables.
 
-- **Alembic's autogenerate** (`uv run poe migrate:generate`, i.e. `alembic revision --autogenerate`) *generates* a migration by diffing `Base.metadata` (populated by importing every entity module — see `alembic/env.py`) against a live database. Always review the generated file: the diff is mechanical and won't know a rename is a rename rather than a drop-and-add, and its `Union`/`Optional` style needs no fixing since `alembic/script.py.mako` already emits `from __future__ import annotations` and `X | None`.
-- **`scripts/migrate.py`** (`uv run poe migrate`) *applies* pending migrations. It runs as a plain script — invoked from `deploy/entrypoint.sh` before the app starts, never from the app's own startup — and baselines a database that already has tables but no `alembic_version` table at `0001_baseline` instead of re-running it, then applies everything since. A failed migration aborts the container instead of serving traffic against a stale schema.
+- **Generate a revision**: `uv run poe migrate:generate` (`alembic revision --autogenerate`; `uv run poe revision` for a hand-written one). Autogenerate diffs `Base.metadata` against a live database, so import every entity module in `migrations/env.py` first. Always review the generated file — Alembic cannot tell a rename from a drop-and-add.
+- **Apply pending migrations**: `uv run poe migrate` (`alembic upgrade head`). In a generated project the root image's `deploy/entrypoint.sh` runs the migrate command from the manifest's `instantiate.runtime.migrate` before `APP_CMD`, under `set -e`; a failed migration aborts the container instead of serving against a stale schema. The app never migrates itself on startup.
 
-`tests/integration/test_migrations.py` is the guard: it migrates a throwaway Testcontainers MySQL to head and asserts Alembic's own `compare_metadata` against `Base.metadata` is empty. If an entity changes without a matching migration (or vice versa), this test fails.
+`mysql/init.sql` is gone: the dev compose only runs MySQL, and local schema comes from `uv run poe migrate`.
 
-Alembic's own files (`alembic.ini`, `alembic/env.py`, `alembic/script.py.mako`, `alembic/versions/*.py`) live outside `src/template/`, so neither the import-linter contract nor mypy cover them — Ruff still does (`ruff check .` lints everything).
+Alembic's files (`alembic.ini`, `migrations/**`) live outside `src/template/`, so neither the import-linter contract nor mypy cover them — Ruff still does (`ruff check .` lints everything).
 
 ## Conventions
 
@@ -133,9 +133,11 @@ uv run poe check      # lint, format, typecheck, contracts, unit tests
 uv run poe test       # all tests (integration needs Docker)
 ```
 
-Local dev: `docker compose up -d mysql` starts MySQL on host `3306` (or `$MYSQL__PORT`), then `uv run poe run` serves the API on `$HTTP_PORT` (default `8080`, reload in `dev`). `MYSQL__HOST`/`MYSQL__USER`/`MYSQL__PASSWORD`/`MYSQL__DATABASE` default in `settings.py`; a gitignored `.env` overrides them.
+Local dev: `docker compose up -d mysql` starts MySQL on host `3306` (or `$MYSQL__PORT`), then `uv run poe migrate` applies migrations and `uv run poe run` serves the API on `$HTTP_PORT` (default `8080`, reload in `dev`). `MYSQL__HOST`/`MYSQL__USER`/`MYSQL__PASSWORD`/`MYSQL__DATABASE` default in `settings.py`; a gitignored `.env` overrides them.
 
 Telemetry deploy: in a project's composed image, uvicorn runs with `--no-access-log` (metrics own per-request volume), and the process sets supervisord `stopwaitsecs=20` so the 10 s SDK flush on `Container.aclose()` completes. The Collector is infra-owned and is **not** shipped here; the prod deploy waits on the host Collector and the per-service env ticket. `TELEMETRY_CONSOLE=true` is the offline dev switch.
+
+Migration deploy: the lane's creation-only `Dockerfile` and the manifest's `instantiate.runtime` ship `alembic.ini`, `migrations/` and the resolved `.venv`; the project root's `deploy/entrypoint.sh` (from `project-template`) runs `MIGRATE_CMD` before the app under `set -e`.
 
 Git/PR conventions: see `salgadinhos/global/AGENTS.md`.
 

@@ -125,10 +125,28 @@ instantiate:
     workdir: "/opt/app",
     copy: ["/app/application/build/install/application/ /opt/app/"],
     command: "/opt/app/bin/application",
+    migrate: null,
     port: "8080",
     portEnv: "KTOR_PORT",
     systemPackages: ["nginx"],
   });
+});
+
+test("loadManifest: reads instantiate.runtime.migrate as the optional pre-serve command", () => {
+  const path = manifest(`
+instantiate:
+  name: template
+  runtime:
+    base: uv
+    workdir: /app
+    copy:
+      - "/app/.venv /app/.venv"
+    command: .venv/bin/python -m template.application.boot
+    migrate: .venv/bin/alembic upgrade head
+    port: "8080"
+    port_env: HTTP_PORT
+`);
+  assert.equal(loadManifest(path).instantiate.runtime.migrate, ".venv/bin/alembic upgrade head");
 });
 
 test("loadManifest: instantiate.runtime is validated", () => {
@@ -1041,6 +1059,48 @@ test("composeRootDockerfile: a pair installs the backend's packages and runs bot
   assert.match(result.text, /EXPOSE 80 8080/);
 });
 
+test("composeRootDockerfile: a backend declaring migrate runs it through the entrypoint before the app", () => {
+  const backendRuntime = {
+    base: "scratch",
+    workdir: "/app",
+    copy: ["/a /a"],
+    command: "/a",
+    migrate: "/migrate",
+    port: "8080",
+    portEnv: "APP_PORT",
+    systemPackages: ["nginx"],
+  };
+  const single = composeRootDockerfile({
+    sources: [{ source: "miniback", stage: "backend", fragment: "FROM scratch AS backend\n", manifest: { instantiate: { runtime: backendRuntime } } }],
+  });
+  assert.equal(single.entrypoint, true);
+  assert.match(single.text, /^COPY deploy\/entrypoint\.sh \/usr\/local\/bin\/entrypoint\.sh$/m);
+  assert.match(single.text, /^ENV APP_CMD="\/a"$/m);
+  assert.match(single.text, /^ENV MIGRATE_CMD="\/migrate"$/m);
+  assert.match(single.text, /^ENTRYPOINT \["sh", "\/usr\/local\/bin\/entrypoint\.sh"\]$/m);
+  assert.doesNotMatch(single.text, /^CMD /m, "the entrypoint owns the backend start");
+
+  const pair = composeRootDockerfile({
+    sources: [
+      { source: "miniback", stage: "backend", fragment: "FROM scratch AS backend\n", manifest: { instantiate: { runtime: backendRuntime } } },
+      { source: "minifront", stage: "frontend", fragment: "FROM scratch AS frontend\n", manifest: { instantiate: { runtime: { base: "scratch", workdir: null, copy: ["/i /i"], command: null, port: "80", systemPackages: [] } } } },
+    ],
+  });
+  assert.equal(pair.entrypoint, true);
+  assert.match(pair.text, /^ENV APP_CMD="\/a"$/m);
+  assert.match(pair.text, /^ENV MIGRATE_CMD="\/migrate"$/m);
+  assert.match(pair.text, /^ENV PAIR=1$/m);
+});
+
+test("project-template entrypoint: runs MIGRATE_CMD before APP_CMD under set -e", () => {
+  const entrypoint = readFileSync(join(REPO_ROOT, "project-template", "deploy", "entrypoint.sh"), "utf8");
+  assert.match(entrypoint, /^set -e$/m);
+  const migrateAt = entrypoint.indexOf('if [ -n "${MIGRATE_CMD}" ]');
+  const appAt = entrypoint.indexOf('exec sh -c "${APP_CMD}"');
+  assert.ok(migrateAt !== -1, "the entrypoint runs a declared migration command");
+  assert.ok(appAt > migrateAt, "migrations run before the app starts");
+});
+
 test("composeRootDockerfile: refuses two backends or an unknown stage", () => {
   const backend = { source: "b", stage: "backend", fragment: "", manifest: { instantiate: { runtime: { base: "x", workdir: null, copy: ["/a /a"], command: "/a", port: null, systemPackages: [] } } } };
   assert.throws(() => composeRootDockerfile({ sources: [backend, { ...backend, source: "b2" }] }), /only one backend/);
@@ -1144,6 +1204,9 @@ test("committed manifests: the live scaffolds declare the creation data", () => 
   assert.equal(python.dockerfile, "Dockerfile", "the creation-only fragment is declared");
   assert.equal(python.runtime.base, "ghcr.io/astral-sh/uv:python3.12-bookworm-slim");
   assert.match(python.runtime.command, /template\.application\.boot$/, "the command carries the name token");
+  assert.equal(python.runtime.migrate, ".venv/bin/alembic upgrade head", "the boot migration command is declared");
+  assert.ok(python.runtime.copy.includes("/app/alembic.ini /app/alembic.ini"), "the migration config ships in the runtime stage");
+  assert.ok(python.runtime.copy.includes("/app/migrations /app/migrations"), "the migration tree ships in the runtime stage");
   assert.equal(python.runtime.portEnv, "HTTP_PORT", "the in-image listen port is pinned via the app's env var");
   assert.deepEqual(python.keep, []);
   assert.deepEqual(Object.keys(python.values).sort(), ["db", "mysqlPort", "port"]);
@@ -1422,6 +1485,7 @@ test("compose (real): kotlin creates a backend-only root image with its runtime"
   assert.match(df, /COPY --from=backend \/app\/application\/build\/install\/application\/ \/opt\/app\//);
   assert.match(df, /^ENV KTOR_PORT=8080$/m, "the app is pinned to the image port");
   assert.match(df, /^CMD \["sh", "-c", "\/opt\/app\/bin\/application"\]$/m);
+  assert.doesNotMatch(df, /MIGRATE_CMD|ENTRYPOINT/, "a stack with no migration step starts unchanged");
   assert.ok(!/AS frontend/.test(df), "no frontend stage without a frontend lane");
   const lane = join(root, "widget", "backend");
   assert.ok(!existsSync(join(lane, "Dockerfile")), "the fragment stays out of the lane");
@@ -1436,8 +1500,16 @@ test("compose (real): python creates a backend-only root image with its uv runti
   assert.match(df, /^FROM ghcr\.io\/astral-sh\/uv:python3\.12-bookworm-slim AS backend$/m, "the python build stage");
   assert.match(df, /^FROM ghcr\.io\/astral-sh\/uv:python3\.12-bookworm-slim AS runtime$/m, "the uv runtime base");
   assert.match(df, /COPY --from=backend \/app\/\.venv \/app\/\.venv/);
+  assert.match(df, /COPY --from=backend \/app\/alembic\.ini \/app\/alembic\.ini/);
+  assert.match(df, /COPY --from=backend \/app\/migrations \/app\/migrations/);
   assert.match(df, /^ENV HTTP_PORT=8080$/m, "the app is pinned to the image port");
-  assert.match(df, /^CMD \["sh", "-c", "\.venv\/bin\/python -m widget\.application\.boot"\]$/m, "the boot target is renamed to the project");
+  assert.match(df, /^COPY deploy\/entrypoint\.sh \/usr\/local\/bin\/entrypoint\.sh$/m);
+  assert.match(df, /^ENV APP_CMD="\.venv\/bin\/python -m widget\.application\.boot"$/m, "the boot target is renamed to the project");
+  assert.match(df, /^ENV MIGRATE_CMD="\.venv\/bin\/alembic upgrade head"$/m, "the boot migration command is injected");
+  assert.match(df, /^ENTRYPOINT \["sh", "\/usr\/local\/bin\/entrypoint\.sh"\]$/m);
+  assert.doesNotMatch(df, /^CMD /m, "the entrypoint owns the backend start");
+  const entrypoint = readFileSync(join(root, "widget", "deploy", "entrypoint.sh"), "utf8");
+  assert.ok(entrypoint.indexOf('if [ -n "${MIGRATE_CMD}" ]') < entrypoint.indexOf('exec sh -c "${APP_CMD}"'));
   assert.ok(existsSync(join(root, "widget", ".github", "workflows", "docker-publish.yml")));
   assert.ok(!existsSync(join(root, "widget", "scripts", "release.sh")), "the release script is not seeded - the create-release skill owns it");
   assert.ok(!existsSync(join(REPO_ROOT, "python", ".github", "workflows", "docker-publish.yml")), "the dead scaffold workflow is retired");
