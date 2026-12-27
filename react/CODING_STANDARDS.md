@@ -4,6 +4,14 @@ The React-idiom rules this scaffold's tooling — Biome (`biome.json`, `linter.r
 
 The boundary this doc starts after: Biome's recommended rules already fail a Hook's dependency array (`useExhaustiveDependencies`), a Hook called outside a component (`useHookAtTopLevel`), an array-index key (`noArrayIndexKey`), `any` (`noExplicitAny`), a non-null assertion (`noNonNullAssertion`), an unused variable (`noUnusedVariables`), a `let` that could be `const` (`useConst`), `==` (`noDoubleEquals`), `debugger` (`noDebugger`) and a duplicated element id (`useUniqueElementIds`), and the formatter owns indent, quotes and line width. No rule about those belongs in this file. What is left is the set of *shapes* Biome has no rule for — where state lives, when an effect is the wrong tool, and how data flows.
 
+## Lint configuration
+
+### Keep Biome's linter on; a config that turns it off fails the lane's guard
+
+Linting is part of the gate — `npm run check` runs `biome check .`, and the recommended rule set is what every rule in this file starts *after*. Biome 2's `biome migrate` rewrites the scaffold's `linter.rules.recommended: true` to `"preset": "none"`, a no-op set that turns every recommended rule off, so a migrated project would pass CI with lint silently disabled. The lib guard `src/lib/biomeLintGuard.test.ts` fails when `biome.json` sets `linter.enabled: false`, `linter.rules.recommended: false`, or `linter.rules.preset: "none"`. Keep the linter on; disable a specific rule with a reason instead of the whole set.
+
+Source: environments [issue #151](https://github.com/luiznaac/environments/issues/151).
+
 ## Dates
 
 ### Render user-facing dates day-first (`dd/MM/yyyy`); ISO is the wire form

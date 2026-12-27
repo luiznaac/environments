@@ -31,6 +31,11 @@ entries:
       - tailwindcss
       - vitest
   biome.json: owned
+  # The lint-off guard is project-agnostic: every react-derived lane should carry the identical
+  # detector and guard test, so a Biome 2 `linter.rules.preset: "none"` migration cannot silently
+  # disable lint. Unlike the lane-specific example helpers under src/, these two are owned.
+  src/lib/biomeLintGuard.ts: owned
+  src/lib/biomeLintGuard.test.ts: owned
   tsconfig.json: owned
   tsconfig.app.json: owned
   tsconfig.node.json: owned

@@ -77,6 +77,8 @@ const REACT_SCAFFOLD = {
     2,
   ),
   "biome.json": '{ "formatter": { "lineWidth": 100 } }\n',
+  "src/lib/biomeLintGuard.ts": "export const lintDisabledReason = () => null;\n",
+  "src/lib/biomeLintGuard.test.ts": "// biome lint guard\n",
   "tsconfig.json": '{ "include": ["src"] }\n',
   "tsconfig.app.json": '{ "compilerOptions": { "strict": true } }\n',
   "tsconfig.node.json": '{ "include": ["vite.config.ts"] }\n',
@@ -292,6 +294,8 @@ test("loadManifest: react manifest declares the dependency watchlist and rename 
     "vitest",
   ]);
   assert.equal(manifest.entries["biome.json"].class, "owned");
+  assert.equal(manifest.entries["src/lib/biomeLintGuard.ts"].class, "owned");
+  assert.equal(manifest.entries["src/lib/biomeLintGuard.test.ts"].class, "owned");
   assert.equal(manifest.entries[".env.example"].class, "judgment");
   assert.equal(manifest.instantiate.name, "template");
   assert.equal(manifest.check.command, "npm run check");

@@ -23,8 +23,8 @@ Module → key files → seam index, plus the app entry points; seeded from the 
 
 ### `src/lib/` — pure helpers
 **Purpose**: framework-free logic — formatting, dates, calculations — the only Vitest-covered surface.
-**Files**: `src/lib/format.ts`; `src/lib/dates.ts`; `src/lib/nativeDateInput.ts`; their `*.test.ts` siblings; `src/lib/nativeDateInputGuard.test.ts`
-**Seam(s)**: no React imports; a helper is a plain exported function and its sibling `*.test.ts` pins it. `dates.ts` parses day-first/ISO input into the canonical ISO day and reports whether a value is ISO; `format.ts` renders an ISO day back to `dd/MM/yyyy`; `nativeDateInput.ts` is the pure scanner the guard test runs over `components/` and `pages/`. `vitest.config.ts` restricts `include` to `src/lib/**/*.test.ts`, so a page or component needs the `include` glob (and a jsdom/render-test setup) widened before its test would run.
+**Files**: `src/lib/format.ts`; `src/lib/dates.ts`; `src/lib/nativeDateInput.ts`; their `*.test.ts` siblings; `src/lib/nativeDateInputGuard.test.ts`; `src/lib/biomeLintGuard.ts`; `src/lib/biomeLintGuard.test.ts`
+**Seam(s)**: no React imports; a helper is a plain exported function and its sibling `*.test.ts` pins it. `dates.ts` parses day-first/ISO input into the canonical ISO day and reports whether a value is ISO; `format.ts` renders an ISO day back to `dd/MM/yyyy`; `nativeDateInput.ts` is the pure scanner the guard test runs over `components/` and `pages/`; `biomeLintGuard.ts` is the pure detector the guard test runs over `biome.json` so a Biome 2 migration to `linter.rules.preset: "none"` cannot silently turn lint off. `vitest.config.ts` restricts `include` to `src/lib/**/*.test.ts`, so a page or component needs the `include` glob (and a jsdom/render-test setup) widened before its test would run.
 
 ### Repo root — build, theme, proxy, CI
 **Purpose**: the Vite/Biome/TypeScript toolchain, the theme tokens and the dev-server wiring.

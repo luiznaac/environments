@@ -73,7 +73,7 @@ The dev server is strict (`strictPort: true`): a taken `FRONTEND_DEV_PORT` fails
 
 ## Testing scope
 
-Only `src/lib/**` has tests (`vitest.config.ts` restricts `include` to it) — pure logic, no rendering. No component/render tests yet; don't claim UI coverage beyond what this actually checks.
+Only `src/lib/**` has tests (`vitest.config.ts` restricts `include` to it) — pure logic, no rendering. No component/render tests yet; don't claim UI coverage beyond what this actually checks. Alongside the pure helpers sit two build-time invariant guards — `nativeDateInputGuard` (no native date input outside `DateField`) and `biomeLintGuard` (Biome's linter stays on) — which read source/config rather than exercise runtime behavior.
 
 ## Coding standards
 
