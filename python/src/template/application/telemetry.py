@@ -184,7 +184,7 @@ class Telemetry:
 
     def install_log_bridge(self) -> None:
         """Attach the OTel handler to the root logger; depends on stdlib logging."""
-        instrumentor = LoggingInstrumentor()
+        instrumentor = LoggingInstrumentor()  # type: ignore[no-untyped-call]
         _uninstrument_if_active(instrumentor)
         if get_logger_provider() is self.logger_provider:
             instrumentor.instrument(set_logging_format=False, log_code_attributes=False)
@@ -202,13 +202,13 @@ class Telemetry:
         instrumentor.instrument(meter_provider=self.meter_provider)
 
     def instrument_engine(self, engine: AsyncEngine) -> None:
-        instrumentor = SQLAlchemyInstrumentor()
+        instrumentor = SQLAlchemyInstrumentor()  # type: ignore[no-untyped-call]
         _uninstrument_if_active(instrumentor)
         instrumentor.instrument(engine=engine.sync_engine, meter_provider=self.meter_provider)
         self._install_pool_instruments(engine)
 
     def instrument_http_client(self) -> None:
-        instrumentor = HTTPXClientInstrumentor()
+        instrumentor = HTTPXClientInstrumentor()  # type: ignore[no-untyped-call]
         _uninstrument_if_active(instrumentor)
         instrumentor.instrument(meter_provider=self.meter_provider)
 
@@ -319,7 +319,7 @@ def build_telemetry(
 
     if log_exporter is None:
         if is_test:
-            log_exporter = InMemoryLogRecordExporter()  # type: ignore[no-untyped-call]
+            log_exporter = InMemoryLogRecordExporter()
         elif console:
             log_exporter = ConsoleLogRecordExporter()
         else:
