@@ -1032,12 +1032,25 @@ function parseArgs(argv) {
 
 // The code root holds this checkout as `environments/` plus the sibling project repos. Without
 // --code-root the scaffolds come from this checkout itself and the code root is its parent;
-// with it, the scratch tree is self-contained (`<code-root>/environments`).
+// with it, the scratch tree is self-contained (`<code-root>/environments`). A linked worktree
+// resolves to its main checkout's family root, so running from a session tree still finds the
+// sibling repos and scaffolds.
 export function resolveRoots(scriptPath, args) {
   const repoPath = dirname(dirname(scriptPath));
   if (args.codeRoot) {
     const codeRoot = resolve(args.codeRoot);
     return { codeRoot, environmentsPath: join(codeRoot, "environments") };
+  }
+  const gitPath = join(repoPath, ".git");
+  if (existsSync(gitPath) && statSync(gitPath).isFile()) {
+    const match = readFileSync(gitPath, "utf8").match(/^gitdir:\s*(.+)\s*$/m);
+    if (match) {
+      const gitdir = resolve(repoPath, match[1].trim());
+      if (basename(dirname(gitdir)) === "worktrees") {
+        const mainRepo = dirname(dirname(dirname(gitdir)));
+        return { codeRoot: dirname(mainRepo), environmentsPath: mainRepo };
+      }
+    }
   }
   return { codeRoot: dirname(repoPath), environmentsPath: repoPath };
 }

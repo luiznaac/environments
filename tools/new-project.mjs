@@ -34,6 +34,7 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -50,6 +51,7 @@ import {
   loadManifest,
   loadSentinel,
   modePermissions,
+  parseYamlLite,
   resolveRoots,
 } from "./template-check.mjs";
 
@@ -674,6 +676,242 @@ function copyRuntimeDeploy({ templateDir, projectRoot, pair, frontend }) {
 }
 
 // ---------------------------------------------------------------------------
+// Lane-dir monorepo root workflows and pre-commit config
+// ---------------------------------------------------------------------------
+
+// The jobs block of a scaffold CI workflow, keeping each job's raw lines so comments and pins
+// survive composition into the root workflow.
+export function extractWorkflowJobs(text) {
+  const lines = String(text).replace(/\r\n/g, "\n").split("\n");
+  const jobsAt = lines.findIndex((line) => /^jobs:\s*(?:#.*)?$/.test(line));
+  if (jobsAt === -1) return [];
+  const jobs = [];
+  let current = null;
+  for (let index = jobsAt + 1; index < lines.length; index++) {
+    const line = lines[index];
+    if (line.trim() !== "" && !line.startsWith(" ")) break;
+    const match = line.match(/^  ([A-Za-z0-9_-]+):\s*(?:#.*)?$/);
+    if (match) {
+      if (current) jobs.push(current);
+      current = { id: match[1], lines: [line] };
+    } else if (current) {
+      current.lines.push(line);
+    }
+  }
+  if (current) jobs.push(current);
+  for (const job of jobs) while (job.lines.length > 0 && job.lines[job.lines.length - 1].trim() === "") job.lines.pop();
+  return jobs;
+}
+
+// Rewrite one scaffold job for a lane-dir project: job id = lane, working-directory = lane,
+// cache paths made lane-relative. Run commands like `uv run` / `npm ci` / `./gradlew` already
+// resolve inside the lane once working-directory is set.
+function adaptWorkflowJob(job, jobId, laneDir) {
+  const [, ...rest] = job.lines;
+  const defaults = ["    defaults:", "      run:", `        working-directory: ${laneDir}`];
+  const out = [`  ${jobId}:`];
+  let inserted = false;
+  for (const line of rest) {
+    const cache = line.match(/^(\s*cache-dependency-path:\s*)(['"]?)([^'"\s]+)\2(\s*)$/);
+    if (cache) {
+      const [, pre, quote, value, post] = cache;
+      const rewritten = value.startsWith(`${laneDir}/`) || value.startsWith("/") ? value : `${laneDir}/${value}`;
+      out.push(`${pre}${quote}${rewritten}${quote}${post}`);
+      continue;
+    }
+    out.push(line);
+    if (!inserted && /^    runs-on:/.test(line)) {
+      out.push(...defaults);
+      inserted = true;
+    }
+  }
+  if (!inserted) out.splice(1, 0, ...defaults);
+  return out;
+}
+
+function removeEmptyParents(startDir, stopDir) {
+  let current = resolve(startDir);
+  const stop = resolve(stopDir);
+  while (current !== stop && current.startsWith(`${stop}/`)) {
+    try {
+      if (readdirSync(current).length > 0) return;
+      rmdirSync(current);
+    } catch {
+      return;
+    }
+    current = dirname(current);
+  }
+}
+
+export function composeRootCI({ lanes, environmentsPath, projectRoot }) {
+  const blocks = [];
+  for (const [lane, stack] of lanes) {
+    if (lane === ".") continue;
+    const sourcePath = join(environmentsPath, stack, ".github", "workflows", "ci.yml");
+    if (!existsSync(sourcePath)) continue;
+    const jobs = extractWorkflowJobs(readFileSync(sourcePath, "utf8"));
+    for (const job of jobs) {
+      const jobId = jobs.length === 1 ? lane : `${lane}-${job.id}`;
+      if (blocks.length > 0) blocks.push("");
+      blocks.push(...adaptWorkflowJob(job, jobId, lane));
+    }
+    const laneWorkflow = join(projectRoot, lane, ".github", "workflows", "ci.yml");
+    if (existsSync(laneWorkflow)) {
+      rmSync(laneWorkflow, { force: true });
+      removeEmptyParents(dirname(laneWorkflow), projectRoot);
+    }
+  }
+  if (blocks.length === 0) return false;
+  const target = join(projectRoot, ".github", "workflows", "ci.yml");
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(
+    target,
+    [
+      "name: CI",
+      "",
+      "on:",
+      "  push:",
+      "    branches: [master]",
+      "  pull_request:",
+      "",
+      "jobs:",
+      ...blocks,
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+  return true;
+}
+
+const laneFilesPattern = (lane, files) => {
+  const prefix = `^${escapeRegex(lane)}/`;
+  if (typeof files !== "string" || files.length === 0) return prefix;
+  if (files.startsWith("^")) return `${prefix}${files.slice(1)}`;
+  if (files.startsWith("\\.")) return `${prefix}.*${files}`;
+  return `${prefix}.*(?:${files})`;
+};
+
+function wrapLaneEntry(lane, entry) {
+  const shell = String(entry).match(/^sh -c '([\s\S]*)'$/);
+  if (shell) return `sh -c 'cd ${lane} && ${shell[1]}'`;
+  return `sh -c 'cd ${lane} && ${entry}'`;
+}
+
+function adaptPreCommitHook(hook, lane, usedIds) {
+  const out = { ...hook };
+  let id = out.id;
+  if (usedIds.has(id)) id = `${lane}-${id}`;
+  let suffix = 2;
+  while (usedIds.has(id)) id = `${lane}-${out.id}-${suffix++}`;
+  usedIds.add(id);
+  out.id = id;
+  out.files = laneFilesPattern(lane, out.files);
+  if (out.language === "system" && typeof out.entry === "string") out.entry = wrapLaneEntry(lane, out.entry);
+  return out;
+}
+
+const BOOLEAN_KEYS = new Set(["pass_filenames", "always_run", "require_serial", "verbose"]);
+
+function preCommitScalarScalar(value, key = "") {
+  if (value === null) return "null";
+  if (typeof value === "boolean" || typeof value === "number") return String(value);
+  if (BOOLEAN_KEYS.has(key) && /^(true|false)$/i.test(String(value))) return String(value).toLowerCase();
+  const text = String(value);
+  const needsQuote =
+    key === "files" ||
+    text === "" ||
+    /^[\s'"[\]{}>|*&!%@`#]/.test(text) ||
+    /^-\s/.test(text) ||
+    /:\s|\s#/.test(text) ||
+    /^(true|false|null|yes|no|on|off)$/i.test(text);
+  return needsQuote ? `'${text.replace(/'/g, "''")}'` : text;
+}
+
+function preCommitScalar(value, key = "") {
+  if (Array.isArray(value)) return `[${value.map((item) => preCommitScalarScalar(item, key)).join(", ")}]`;
+  return preCommitScalarScalar(value, key);
+}
+
+function emitPreCommitConfig(repos) {
+  const lines = ["repos:"];
+  for (const repo of repos) {
+    lines.push(`  - repo: ${preCommitScalarScalar(repo.repo)}`);
+    if (repo.rev !== undefined) lines.push(`    rev: ${preCommitScalarScalar(repo.rev)}`);
+    lines.push("    hooks:");
+    for (const hook of repo.hooks ?? []) {
+      const keys = ["id", ...Object.keys(hook).filter((key) => key !== "id")];
+      keys.forEach((key, index) => {
+        lines.push(`${index === 0 ? "      - " : "        "}${key}: ${preCommitScalar(hook[key], key)}`);
+      });
+    }
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+
+export function composeRootPreCommit({ lanes, environmentsPath, projectRoot }) {
+  let guardRepo = null;
+  let localRepo = null;
+  const remoteRepos = [];
+  const usedIds = new Set();
+  for (const [lane, stack] of lanes) {
+    if (lane === ".") continue;
+    const sourcePath = join(environmentsPath, stack, ".pre-commit-config.yaml");
+    if (!existsSync(sourcePath)) continue;
+    const parsed = parseYamlLite(readFileSync(sourcePath, "utf8"));
+    for (const repo of parsed.repos ?? []) {
+      const hooks = Array.isArray(repo.hooks) ? repo.hooks : [];
+      if (hooks.some((hook) => hook.id === "no-commit-to-branch")) {
+        if (!guardRepo) {
+          guardRepo = { ...repo };
+          for (const hook of hooks) usedIds.add(hook.id);
+        }
+        continue;
+      }
+      if (repo.repo === "local") {
+        if (!localRepo) localRepo = { repo: "local", hooks: [] };
+        for (const hook of hooks) localRepo.hooks.push(adaptPreCommitHook(hook, lane, usedIds));
+        continue;
+      }
+      let target = remoteRepos.find((entry) => entry.repo === repo.repo && entry.rev === repo.rev);
+      if (!target) {
+        target = { ...repo, hooks: [] };
+        remoteRepos.push(target);
+      }
+      for (const hook of hooks) target.hooks.push(adaptPreCommitHook(hook, lane, usedIds));
+    }
+  }
+  const repos = [];
+  if (guardRepo) repos.push(guardRepo);
+  repos.push(...remoteRepos);
+  if (localRepo) repos.push(localRepo);
+  if (repos.length === 0) return false;
+  const target = join(projectRoot, ".pre-commit-config.yaml");
+  writeFileSync(target, emitPreCommitConfig(repos), "utf8");
+  return true;
+}
+
+function seedRootDocs({ codeRoot, projectRoot, lanes, log = () => {} }) {
+  const laneDirs = [...lanes.keys()].filter((lane) => lane !== ".");
+  if (laneDirs.length === 0) return;
+  const helper = join(codeRoot, "salgadinhos", "skills", "new-project", "lib", "root-docs.mjs");
+  if (!existsSync(helper)) {
+    log("[new-project] warning: root-docs helper not found in salgadinhos; skipping root AGENTS.md/docs/code-map.md");
+    return;
+  }
+  const args = [helper, "--root", projectRoot];
+  for (const lane of laneDirs) args.push("--lane", lane);
+  const result = spawnSync(process.execPath, args, {
+    cwd: dirname(dirname(helper)),
+    encoding: "utf8",
+  });
+  if (result.error || result.status !== 0) {
+    const detail = String(result.stderr ?? result.error?.message ?? "").trim();
+    throw new CreationError(`root code-map seeding failed${detail ? `: ${detail}` : ""}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Creation
 // ---------------------------------------------------------------------------
 
@@ -962,6 +1200,11 @@ export function createProject({
   }
   const image = imageReference({ name, override: overrides.image });
   copyReleaseTemplate({ templateDir, projectRoot, image });
+  if (laneDir !== ".") {
+    composeRootCI({ lanes, environmentsPath, projectRoot });
+    composeRootPreCommit({ lanes, environmentsPath, projectRoot });
+    seedRootDocs({ codeRoot, projectRoot, lanes, log });
+  }
 
   const sentinelPath = join(projectRoot, ".salgadinhos", `${sentinelFileName(laneDir)}.yml`);
   mkdirSync(dirname(sentinelPath), { recursive: true });
