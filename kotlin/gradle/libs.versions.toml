@@ -7,7 +7,7 @@ jackson = "2.23.1"
 ktor = "3.6.3"
 exposed = "1.6.2"
 # instrumentation 2.34.0-alpha is built against api-incubator 1.68.0-alpha; keep these in step.
-opentelemetry = "1.68.0"
+opentelemetry = "1.69.1"
 opentelemetry-instrumentation = "2.34.0-alpha"
 logstash-logback-encoder = "8.1"
 
@@ -15,7 +15,7 @@ logstash-logback-encoder = "8.1"
 kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect", version = "2.5.0" }
 kotlinx-coroutines-jdk8 = { module="org.jetbrains.kotlinx:kotlinx-coroutines-jdk8", version.ref="kotlinx-coroutines-version" }
 kotlinx-coroutines-core = { module="org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm", version.ref="kotlinx-coroutines-version" }
-kotlinx-datetime = { module="org.jetbrains.kotlinx:kotlinx-datetime", version="0.8.0" }
+kotlinx-datetime = { module="org.jetbrains.kotlinx:kotlinx-datetime", version="0.9.1" }
 
 ktor-netty = { module="io.ktor:ktor-server-netty", version.ref = "ktor"}
 ktor-core = { module="io.ktor:ktor-server-core", version.ref = "ktor"}
