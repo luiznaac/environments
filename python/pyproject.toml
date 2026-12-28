@@ -36,7 +36,7 @@ dev = [
     "pytest-cov>=6.0",
     "pytest-mock>=3.17.0",
     "pytest-httpserver>=1.2.1",
-    "testcontainers[mysql]>=4.15.0",
+    "testcontainers[mysql]>=4.16.0",
 ]
 
 [build-system]
